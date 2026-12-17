@@ -1,1 +1,167 @@
-<!doctype html><title>probe</title>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06070a">
+<title>食物</title>
+<link rel="icon" href="assets/icon.png">
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
+    color: #e8e8e4; user-select: none; -webkit-user-select: none;
+  }
+  #stage {
+    position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px;
+    transform-origin: center center; overflow: hidden; background: #08080a;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s ease; pointer-events: none; }
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(0,0,0,.42) 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 63%, rgba(0,0,0,.52) 92%),
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.38) 100%);
+  }
+  #sprite { position: absolute; right: 56px; bottom: 10px; height: 96%; display: none; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.55)); }
+  #actLabel { position: absolute; left: 36px; top: 24px; font-size: 18px; color: #96928a; display: none; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  #hud { position: absolute; left: 24px; top: 52px; display: none; gap: 6px; flex-wrap: nowrap; }
+  .hbtn {
+    height: 30px; min-width: 68px; padding: 0 12px; border-radius: 15px; box-sizing: border-box;
+    background: rgba(24,25,30,.86); border: 1px solid rgba(70,72,80,.9);
+    color: #bcbab4; font-size: 18px; line-height: 28px; text-align: center; white-space: nowrap; cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .hbtn:hover { border-color: #d68a5c; color: #e8e8e4; }
+  .hbtn.on { background: #3a2e26; border-color: #d68a5c; color: #e8e8e4; }
+  #hudSpeed { min-width: 104px; }
+  #textbox {
+    position: absolute; left: 48px; top: 454px; width: 1184px; height: 232px; box-sizing: border-box;
+    border-radius: 22px; border: 1px solid rgba(62,62,70,.95);
+    background: linear-gradient(to bottom, rgba(6,8,12,.44), rgba(6,8,12,.87));
+    display: none; overflow: hidden; pointer-events: none;
+  }
+  #tbAccent { position: absolute; left: 26px; top: 0; width: 72px; height: 2px; background: #d68a5c; border-radius: 1px; }
+  #speaker { position: absolute; left: 28px; top: 12px; font-size: 24px; color: #d68a5c; height: 32px; }
+  #text { position: absolute; left: 28px; right: 28px; top: 46px; bottom: 36px; font-size: 25px; line-height: 1.55; color: #e8e8e4; white-space: pre-wrap; overflow: hidden; text-shadow: 1px 1px 0 rgba(0,0,0,.75); }
+  #text.inner { color: #96a2b0; font-size: 23px; left: 38px; }
+  #text.narr { color: #d0cec8; }
+  #hint { position: absolute; right: 22px; bottom: 10px; font-size: 16px; color: #6c6c6a; }
+  #choices { position: absolute; left: 76px; top: 496px; width: 1040px; display: none; flex-direction: column; gap: 14px; }
+  .choice {
+    height: 50px; border-radius: 16px; background: rgba(16,17,20,.92); border: 1px solid #3e3e42;
+    color: #c8c6c0; font-size: 25px; line-height: 48px; padding: 0 20px; box-sizing: border-box; cursor: pointer;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  .choice:hover { background: #1c1e22; border-color: #d68a5c; color: #e8e8e4; }
+  #toast {
+    position: absolute; left: 50%; top: 92px; transform: translateX(-50%); padding: 7px 20px;
+    border-radius: 999px; background: rgba(20,22,28,.86); border: 1px solid rgba(110,92,74,.85);
+    color: #d68a5c; font-size: 18px; opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* 标题 */
+  #titleScreen { position: absolute; inset: 0; display: none;
+    background: linear-gradient(100deg, rgba(4,6,10,.55) 0%, rgba(4,6,10,0) 55%); }
+  .tbox { position: absolute; left: 88px; top: 92px; }
+  .tbox h1 { margin: 0; font-family: "STSong", "SimSun", "Songti SC", "Noto Serif SC", "Microsoft YaHei", serif;
+    font-size: 92px; font-weight: 600; letter-spacing: 10px; color: #f4f0e8; text-shadow: 2px 2px 0 rgba(0,0,0,.55); }
+  .tline { width: 84px; height: 2px; background: #d68a5c; border-radius: 1px; margin: 18px 0 10px 8px; }
+  .ten { margin-left: 8px; font-size: 18px; letter-spacing: 10px; color: #b0aca4; }
+  .tsub { margin: 16px 0 0 8px; font-size: 25px; color: #ceccc6; letter-spacing: 1px; }
+  #titleTip { position: absolute; left: 96px; bottom: 74px; font-size: 18px; color: #bab8b2; }
+  #titleCr { position: absolute; left: 96px; bottom: 44px; font-size: 18px; color: #807e78; }
+
+  /* 换幕卡 */
+  #cardOverlay { position: absolute; inset: 0; background: #040508; opacity: 0; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; transition: opacity .25s ease; }
+  #cardText { font-size: 34px; color: #eeeae2; letter-spacing: 2px; }
+
+  /* 结局 */
+  #endScreen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.35); }
+  #endScreen .e1 { font-size: 26px; color: #e8e8e4; }
+  #endScreen .e2 { margin-top: 26px; font-size: 18px; color: #96928a; }
+
+  /* 回看 */
+  #historyPanel, #treePanel { position: absolute; inset: 0; background: rgba(6,7,9,.95); display: none; overflow: auto; padding: 26px 40px 40px; box-sizing: border-box; cursor: default; }
+  .pHead { display: flex; justify-content: space-between; align-items: baseline; }
+  .pTitle { font-size: 26px; color: #e8e8e4; }
+  .pTip { font-size: 16px; color: #96928a; }
+  #historyList { margin-top: 18px; padding-bottom: 30px; }
+  .hrow { margin: 0 0 14px 0; font-size: 22px; line-height: 1.5; }
+  .hrow .hwho { color: #d68a5c; margin-right: 14px; }
+  .hrow.inner .htxt { color: #96a2b0; }
+
+  #treeGrid { margin-top: 20px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px 14px; }
+  .tnode { border-radius: 10px; padding: 8px 10px; min-height: 54px; box-sizing: border-box; cursor: pointer;
+    background: #22242a; border: 1px solid #4a4e58; color: #d8d6d0; font-size: 14px; display: flex; flex-direction: column; justify-content: space-between; }
+  .tnode .tid { font-size: 12px; color: #807c74; }
+  .tnode.locked { background: #141518; border-color: #26282e; color: #5c5c60; cursor: default; }
+  .tnode.locked .tid { color: #3c3c3e; }
+  .tnode:not(.locked):hover { border-color: #d68a5c; }
+
+  #portraitHint { position: fixed; inset: 0; background: rgba(4,5,8,.96); z-index: 999;
+    display: none; align-items: center; justify-content: center; flex-direction: column; color: #cfccc4; font-size: 20px; text-align: center; line-height: 1.9; }
+  #portraitHint .icon { font-size: 44px; margin-bottom: 10px; }
+  #portraitHint small { color: #8a8880; font-size: 14px; margin-top: 8px; }
+
+  /* 触屏设备：顶部按钮放大，手指好点 */
+  @media (pointer: coarse) {
+    .hbtn { height: 44px; line-height: 42px; min-width: 86px; font-size: 22px; border-radius: 22px; padding: 0 14px; }
+    #hud { gap: 8px; top: 50px; left: 20px; }
+    #hudSpeed { min-width: 132px; }
+    #hint { font-size: 18px; }
+    #titleTip, #titleCr { font-size: 20px; }
+    .pTip { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div id="portraitHint"><div class="icon">⟳</div><div>请把手机横过来<br>体验更佳</div><small>本作品为横屏 16:9 视觉小说</small></div>
+<div id="stage">
+  <img id="bgA" class="bg" alt="">
+  <img id="bgB" class="bg" alt="">
+  <div id="vignette"></div>
+  <img id="sprite" alt="">
+  <div id="actLabel"></div>
+  <div id="hud"></div>
+  <div id="textbox">
+    <div id="tbAccent"></div>
+    <div id="speaker"></div>
+    <div id="text"></div>
+    <div id="hint">空格 / 点击 继续　　＋ / － 调速</div>
+  </div>
+  <div id="choices"></div>
+  <div id="toast"></div>
+  <div id="titleScreen">
+    <div class="tbox">
+      <h1>食　物</h1>
+      <div class="tline"></div>
+      <div class="ten">F O O D</div>
+      <div class="tsub">一部关于饥饿、糖和一个人的小说</div>
+    </div>
+    <div id="titleTip">点一下开始　·　T 看剧情树　·　M 静音</div>
+    <div id="titleCr">原作 莫趣　/　剧本整理与美术 蓝小满　/　2026</div>
+  </div>
+  <div id="endScreen">
+    <div class="e1">到这里就结束了。</div>
+    <div class="e2">点一下回到标题　·　T 看剧情树</div>
+  </div>
+  <div id="cardOverlay"><div id="cardText"></div></div>
+  <div id="historyPanel">
+    <div class="pHead"><div class="pTitle">回看</div><div class="pTip">点右上角关闭　·　H / Esc 关闭</div></div>
+    <div id="historyList"></div>
+  </div>
+  <div id="treePanel">
+    <div class="pHead"><div class="pTitle">剧情树</div><div class="pTip" id="treeTip"></div></div>
+    <div id="treeGrid"></div>
+  </div>
+</div>
+<script src="story.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
