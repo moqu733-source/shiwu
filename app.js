@@ -18,6 +18,8 @@
   const historyPanel = $('historyPanel'), historyList = $('historyList');
   const treePanel = $('treePanel'), treeGrid = $('treeGrid'), treeTip = $('treeTip');
   const portraitHint = $('portraitHint');
+  const rotateTip = $('rotateTip');
+  let wasPortrait = false, rotateTipTimer = null;
 
   // ---------------- 状态 ----------------
   let state = 'title';           // title | play | end
@@ -54,6 +56,15 @@
       stage.style.transform = `translate(-50%, -50%) scale(${s})`;
     }
     portraitHint.style.display = 'none';
+    const isPortrait = stage.classList.contains('portrait');
+    if (isPortrait && !wasPortrait) {
+      rotateTip.classList.add('show');
+      if (rotateTipTimer) clearTimeout(rotateTipTimer);
+      rotateTipTimer = setTimeout(() => rotateTip.classList.remove('show'), 5500);
+    } else if (!isPortrait) {
+      rotateTip.classList.remove('show');
+    }
+    wasPortrait = isPortrait;
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', resize);
