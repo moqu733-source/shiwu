@@ -36,12 +36,20 @@
   // ---------------- 缩放 ----------------
   function resize() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    // 竖屏（含手机开了方向锁定、但人已经把手机横过来拿的情况）：把舞台旋转 90° 铺满，
-    // 不再用遮罩挡住画面；开了自动旋转横过来则走下面的普通横屏分支。
     if (vh > vw * 1.05) {
-      const s = Math.min(vh / 1280, vw / 720);
-      stage.style.transform = `translate(-50%, -50%) rotate(90deg) scale(${s})`;
+      // 竖屏：舞台改成视口大小，由 CSS 的 .portrait 规则重排按钮/文本框/标题
+      stage.classList.add('portrait');
+      stage.style.left = '0';
+      stage.style.top = '0';
+      stage.style.width = vw + 'px';
+      stage.style.height = vh + 'px';
+      stage.style.transform = 'none';
     } else {
+      stage.classList.remove('portrait');
+      stage.style.left = '50%';
+      stage.style.top = '50%';
+      stage.style.width = '1280px';
+      stage.style.height = '720px';
       const s = Math.min(vw / 1280, vh / 720);
       stage.style.transform = `translate(-50%, -50%) scale(${s})`;
     }
