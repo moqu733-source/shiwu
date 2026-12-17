@@ -1660,7 +1660,7 @@ window.STORY = {
   "e4": {
    "act": "e",
    "title": "回忆。食堂",
-   "bg": "BG14_canteen_hall",
+   "bg": "CG04_ring",
    "lines": [
     {
      "type": "narr",
@@ -1692,7 +1692,7 @@ window.STORY = {
    ],
    "amb": "amb_room",
    "bgm": "bgm_void",
-   "sprite": "sprite_ch01_her_back",
+   "sprite": null,
    "next": "f1"
   },
   "f1": {
@@ -1839,7 +1839,7 @@ window.STORY = {
   "f4": {
    "act": "f",
    "title": "文具盒",
-   "bg": "BG10b_lander_open",
+   "bg": "CG05_tinbox",
    "lines": [
     {
      "type": "narr",
@@ -1986,7 +1986,7 @@ window.STORY = {
   "f6_二": {
    "act": "f",
    "title": "通话。报告 · 路二",
-   "bg": "BG10b_lander_open",
+   "bg": "CG06_dig",
    "lines": [
     {
      "type": "narr",
