@@ -36,9 +36,16 @@
   // ---------------- 缩放 ----------------
   function resize() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    const s = Math.min(vw / 1280, vh / 720);
-    stage.style.transform = `translate(-50%, -50%) scale(${s})`;
-    portraitHint.style.display = (vh > vw * 1.05) ? 'flex' : 'none';
+    // 竖屏（含手机开了方向锁定、但人已经把手机横过来拿的情况）：把舞台旋转 90° 铺满，
+    // 不再用遮罩挡住画面；开了自动旋转横过来则走下面的普通横屏分支。
+    if (vh > vw * 1.05) {
+      const s = Math.min(vh / 1280, vw / 720);
+      stage.style.transform = `translate(-50%, -50%) rotate(90deg) scale(${s})`;
+    } else {
+      const s = Math.min(vw / 1280, vh / 720);
+      stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+    }
+    portraitHint.style.display = 'none';
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', resize);
