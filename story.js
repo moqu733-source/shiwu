@@ -1702,10 +1702,6 @@ window.STORY = {
    "lines": [
     {
      "type": "narr",
-     "text": "这是全篇最安静的一次选择：我没有吃，但我懂了。"
-    },
-    {
-     "type": "narr",
      "text": "舱门开着，我没下去。"
     },
     {
