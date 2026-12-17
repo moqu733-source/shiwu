@@ -118,6 +118,43 @@
     #titleTip, #titleCr { font-size: 20px; }
     .pTip { font-size: 20px; }
   }
+
+  /* ---------- 竖屏自适应：舞台由脚本改成 100vw×100vh，这里重排各元素 ---------- */
+  #stage.portrait { left: 0; top: 0; }
+  #stage.portrait .bg { object-position: 60% center; }
+  #stage.portrait #sprite { height: auto; max-height: 54vh; max-width: 74vw; right: 4px; top: 112px; bottom: auto; }
+  #stage.portrait #actLabel { left: 14px; top: 10px; font-size: 15px; }
+  #stage.portrait #hud { left: 8px; right: 8px; top: 32px; gap: 6px 6px; flex-wrap: wrap; }
+  #stage.portrait .hbtn { height: 36px; line-height: 34px; min-width: 0; padding: 0 12px; font-size: 16px; border-radius: 18px; }
+  #stage.portrait #hudSpeed { min-width: 0; }
+  #stage.portrait #toast { top: 128px; font-size: 15px; padding: 6px 16px; }
+  #stage.portrait #textbox { left: 8px; right: 8px; top: auto; bottom: 10px; width: auto; height: 30vh; min-height: 220px; max-height: 320px; border-radius: 18px; }
+  #stage.portrait #tbAccent { left: 18px; width: 48px; }
+  #stage.portrait #speaker { left: 18px; top: 10px; font-size: 20px; height: 26px; }
+  #stage.portrait #text { left: 16px; right: 16px; top: 46px !important; font-size: 20px; line-height: 1.6; bottom: 14px; text-shadow: 1px 1px 0 rgba(0,0,0,.8); }
+  #stage.portrait #text.inner { left: 16px; font-size: 19px; }
+  #stage.portrait #hint { display: none; }
+  #stage.portrait #choices { left: 12px; right: 12px; width: auto; top: auto; bottom: 19vh; gap: 10px; }
+  #stage.portrait .choice { height: 48px; line-height: 46px; font-size: 19px; padding: 0 16px; border-radius: 14px; }
+  #stage.portrait #cardText { font-size: 24px; }
+  #stage.portrait #endScreen .e1 { font-size: 22px; }
+  #stage.portrait #endScreen .e2 { font-size: 15px; }
+  #stage.portrait #titleScreen { background: linear-gradient(180deg, rgba(4,6,10,.62) 0%, rgba(4,6,10,.12) 45%, rgba(4,6,10,.72) 100%); }
+  #stage.portrait .tbox { left: 26px; top: 76px; }
+  #stage.portrait .tbox h1 { font-size: 78px; letter-spacing: 9px; }
+  #stage.portrait .tline { width: 64px; margin: 14px 0 8px 4px; }
+  #stage.portrait .ten { font-size: 15px; letter-spacing: 9px; margin-left: 4px; }
+  #stage.portrait .tsub { font-size: 19px; margin: 12px 0 0 4px; }
+  #stage.portrait #titleTip { left: 26px; bottom: 70px; font-size: 16px; }
+  #stage.portrait #titleCr { left: 26px; bottom: 42px; font-size: 13px; }
+  #stage.portrait #historyPanel, #stage.portrait #treePanel { padding: 16px 14px 30px; }
+  #stage.portrait .pHead { flex-direction: column; gap: 4px; }
+  #stage.portrait .pTitle { font-size: 22px; }
+  #stage.portrait .pTip { font-size: 12px; }
+  #stage.portrait .hrow { font-size: 17px; margin-bottom: 10px; }
+  #stage.portrait #treeGrid { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  #stage.portrait .tnode { padding: 6px 8px; min-height: 46px; font-size: 12px; border-radius: 8px; }
+  #stage.portrait .tnode .tid { font-size: 10px; }
 </style>
 </head>
 <body>
