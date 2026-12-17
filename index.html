@@ -121,6 +121,9 @@
 
   /* ---------- 竖屏自适应：舞台由脚本改成 100vw×100vh，这里重排各元素 ---------- */
   #stage.portrait { left: 0; top: 0; }
+  #rotateTip { display: none; position: absolute; left: 50%; bottom: calc(30vh + 22px); transform: translateX(-50%); padding: 5px 15px; border-radius: 999px; background: rgba(18,20,26,.74); border: 1px solid rgba(110,92,74,.6); color: #cfc9bd; font-size: 15px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .4s; z-index: 5; }
+  #stage.portrait #rotateTip { display: block; }
+  #stage.portrait #rotateTip.show { opacity: 1; }
   #stage.portrait .bg { object-position: 60% center; }
   #stage.portrait #sprite { height: auto; max-height: 54vh; max-width: 74vw; right: 4px; top: 112px; bottom: auto; }
   #stage.portrait #actLabel { left: 14px; top: 10px; font-size: 15px; }
@@ -174,6 +177,7 @@
   </div>
   <div id="choices"></div>
   <div id="toast"></div>
+  <div id="rotateTip">推荐横屏体验 · 画面更完整</div>
   <div id="titleScreen">
     <div class="tbox">
       <h1>食　物</h1>
