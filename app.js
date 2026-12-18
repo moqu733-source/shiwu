@@ -19,10 +19,11 @@
   const treePanel = $('treePanel'), treeGrid = $('treeGrid'), treeTip = $('treeTip');
   const portraitHint = $('portraitHint');
   const rotateTip = $('rotateTip');
+  const loadingScreen = $('loadingScreen'), ldTrack = $('ldTrack'), ldFill = $('ldFill'), ldLabel = $('ldLabel'), ldPct = $('ldPct'), ldOpen = $('ldOpen');
   let wasPortrait = false, rotateTipTimer = null;
 
   // ---------------- 状态 ----------------
-  let state = 'title';           // title | play | end
+  let state = 'loading';         // loading | title | play | end
   let nodeId = null, lineIdx = 0;
   let shown = 0, typingLine = null;
   let skip = false, auto = false, autoWait = 0, skipWait = 0, speedIdx = 2;
@@ -437,12 +438,17 @@
 
   // ---------------- 输入 ----------------
   stage.addEventListener('click', (e) => {
+    if (state === 'loading') return;
     unlockAudio();
     if (state === 'title') { oneShot('sfx_click', 0.4); startGame(); return; }
     if (state === 'end') { oneShot('sfx_click', 0.4); toTitle(); return; }
     if (state === 'play') { advance(); }
   });
   window.addEventListener('keydown', (e) => {
+    if (state === 'loading') {
+      if ((e.key === ' ' || e.key === 'Enter') && ready) { e.preventDefault(); openGameFromLoader(); }
+      return;
+    }
     unlockAudio();
     if (e.key === 'Escape') { if (panelsOpen()) { closePanels(); return; } return; }
     if (e.key === 't' || e.key === 'T') {
@@ -475,11 +481,186 @@
   window.addEventListener('keyup', (e) => { if (e.key === 'Control') { skip = false; updateHud(); } });
   window.addEventListener('pointerdown', unlockAudio, { passive: true });
 
+  // ---------------- 启动加载 ----------------
+  let ready = false, opened = false;
+  let loadList = [], loadFailures = [], lastPct = -1;
+  // app.js 自己直接用的资源（不在剧情节点里）
+  const LOAD_FIXED = [
+    ['assets/BG22_space.jpg', 'image'],
+    ['assets/bgm_title.mp3', 'audio'],
+    ['assets/amb_wind.mp3', 'audio'],
+    ['assets/sfx_click.mp3', 'audio'],
+    ['assets/sfx_hover.mp3', 'audio'],
+    ['assets/sfx_select.mp3', 'audio'],
+    ['assets/sfx_page.mp3', 'audio'],
+    ['assets/sfx_save.mp3', 'audio'],
+    ['assets/sfx_load.mp3', 'audio'],
+    ['assets/sfx_switch.mp3', 'audio'],
+    ['assets/sfx_end.mp3', 'audio']
+  ];
+  function collectLoadList() {
+    const map = new Map();
+    const add = (url, kind) => { if (!map.has(url)) map.set(url, kind); };
+    order.forEach((id) => {
+      const n = nodes[id]; if (!n) return;
+      if (n.bg) add('assets/' + n.bg + '.jpg', 'image');
+      if (n.sprite) add('assets/' + n.sprite + '.png', 'image');
+      if (n.bgm) add('assets/' + n.bgm + '.mp3', 'audio');
+      if (n.amb) add('assets/' + n.amb + '.mp3', 'audio');
+      if (n.sfx) add('assets/' + n.sfx + '.mp3', 'audio');
+    });
+    LOAD_FIXED.forEach(([url, kind]) => add(url, kind));
+    return Array.from(map, ([url, kind]) => ({ url, kind, frac: 0, loaded: 0, total: 0, done: false }));
+  }
+  function paintLoad() {
+    if (!loadList.length) return;
+    let sum = 0;
+    for (const it of loadList) sum += it.done ? 1 : it.frac;
+    const pct = Math.min(100, Math.floor(sum / loadList.length * 100));
+    if (pct === lastPct) return;
+    lastPct = pct;
+    ldFill.style.width = pct + '%';
+    ldPct.textContent = pct + '%';
+    ldTrack.setAttribute('aria-valuenow', String(pct));
+  }
+  async function fetchOne(it) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      it.frac = 0; it.loaded = 0; it.total = 0;
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 30000) : null;
+      try {
+        const res = await fetch(it.url, ctl ? { signal: ctl.signal } : undefined);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const len = Number(res.headers.get('content-length')) || 0;
+        it.total = len;
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          let got = 0;
+          while (true) {
+            const r = await reader.read();
+            if (r.done) break;
+            got += r.value ? r.value.byteLength : 0;
+            it.loaded = got;
+            it.frac = len ? Math.min(0.999, got / len) : 0;
+            paintLoad();
+          }
+        } else {
+          await res.arrayBuffer();
+        }
+        if (timer) clearTimeout(timer);
+        return true;
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        it.frac = 0; it.loaded = 0; paintLoad();
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 500));
+        } else {
+          loadFailures.push(it.url);
+          try { console.warn('[加载失败]', it.url, (err && err.message) || err); } catch (e) {}
+        }
+      }
+    }
+    return false;
+  }
+  // 离线 file:// 打开时 fetch 不可用，退回用图片/音频元素预载
+  function elementOne(it) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      const finish = (ok) => {
+        if (settled) return; settled = true;
+        if (timer) clearTimeout(timer);
+        if (!ok) loadFailures.push(it.url);
+        it.done = true; it.frac = 1; paintLoad();
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(true), 6000);
+      if (it.kind === 'image') {
+        const img = new Image();
+        img.onload = () => finish(true);
+        img.onerror = () => finish(false);
+        img.src = it.url;
+      } else {
+        let a;
+        try { a = new Audio(); } catch (e) { finish(false); return; }
+        a.preload = 'auto';
+        a.onloadeddata = () => { it.frac = 0.6; paintLoad(); };
+        a.oncanplaythrough = () => finish(true);
+        a.onerror = () => finish(false);
+        a.src = it.url;
+        try { a.load(); } catch (e) { finish(false); }
+      }
+    });
+  }
+  async function runPool(items, worker, size) {
+    let i = 0;
+    const next = async () => {
+      while (i < items.length) { const it = items[i++]; await worker(it); }
+    };
+    const runners = [];
+    for (let k = 0; k < Math.min(size, items.length); k++) runners.push(next());
+    await Promise.all(runners);
+  }
+  function finishLoading() {
+    ready = true;
+    if (loadFailures.length) { try { console.warn('有 ' + loadFailures.length + ' 个资源没有预载成功，游玩时会再按需加载'); } catch (e) {} }
+    lastPct = 100;
+    ldFill.style.width = '100%';
+    ldFill.classList.add('done');
+    ldPct.textContent = '100%';
+    ldTrack.setAttribute('aria-valuenow', '100');
+    loadingScreen.setAttribute('aria-busy', 'false');
+    ldLabel.textContent = '加载完成';
+    ldOpen.disabled = false;
+    ldOpen.classList.add('show');
+  }
+  function openGameFromLoader() {
+    if (!ready || opened) return;
+    opened = true;
+    oneShot('sfx_click', 0.4);
+    setBg('BG22_space');
+    setBgm('bgm_title'); setAmb('amb_wind');
+    titleScreen.style.display = 'block';
+    loadingScreen.classList.add('hide');
+    ldOpen.classList.remove('show');
+    if (document.activeElement === ldOpen) ldOpen.blur();
+    setTimeout(() => {
+      loadingScreen.style.display = 'none';
+      state = 'title';
+      if (stage.classList.contains('portrait')) {
+        rotateTip.classList.add('show');
+        if (rotateTipTimer) clearTimeout(rotateTipTimer);
+        rotateTipTimer = setTimeout(() => rotateTip.classList.remove('show'), 5500);
+      }
+    }, 600);
+  }
+  ldOpen.addEventListener('click', (e) => { e.stopPropagation(); openGameFromLoader(); });
+  async function startLoading() {
+    loadList = collectLoadList();
+    lastPct = -1;
+    paintLoad();
+    const useFetch = location.protocol !== 'file:' && typeof fetch === 'function';
+    if (useFetch) {
+      await runPool(loadList, async (it) => {
+        await fetchOne(it);
+        it.done = true; it.frac = 1; paintLoad();
+      }, 8);
+      if (loadFailures.length === loadList.length && loadList.length) {
+        // 某些本地网页容器里 fetch 会被整体拦掉，换成元素预载再试一次
+        loadFailures = []; lastPct = -1;
+        loadList.forEach((it) => { it.done = false; it.frac = 0; it.loaded = 0; });
+        paintLoad();
+        await runPool(loadList, elementOne, 6);
+      }
+    } else {
+      await runPool(loadList, elementOne, 6);
+    }
+    finishLoading();
+  }
+
   // ---------------- 启动 ----------------
   buildHud();
   resize();
-  setBg('BG22_space');
-  setBgm('bgm_title'); setAmb('amb_wind');
-  titleScreen.style.display = 'block';
   requestAnimationFrame(tick);
+  startLoading();
 })();

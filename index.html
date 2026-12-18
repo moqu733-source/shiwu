@@ -63,6 +63,49 @@
   }
   #toast.show { opacity: 1; }
 
+  /* 启动加载 */
+  #loadingScreen {
+    position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 38%, #10131c 0%, #07090e 55%, #030407 100%);
+    color: #e8e8e4; cursor: default; transition: opacity .6s ease;
+  }
+  #loadingScreen.hide { opacity: 0; pointer-events: none; }
+  .ldTitle {
+    font-family: "STSong", "SimSun", "Songti SC", "Noto Serif SC", "Microsoft YaHei", serif;
+    font-size: 58px; font-weight: 600; letter-spacing: 12px; padding-left: 12px; color: #f4f0e8;
+    text-shadow: 0 0 26px rgba(214,138,92,.22);
+  }
+  .ldLatin { margin-top: 12px; font-size: 14px; letter-spacing: 10px; padding-left: 10px; color: #8f8b83; }
+  #ldTrack {
+    position: relative; width: min(360px, 68vw); height: 4px; margin-top: 48px; border-radius: 2px;
+    background: rgba(255,255,255,.09); overflow: hidden;
+  }
+  #ldFill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 2px;
+    background: linear-gradient(90deg, #a8623a 0%, #d68a5c 55%, #f0b888 100%);
+    box-shadow: 0 0 12px rgba(214,138,92,.55); transition: width .28s ease;
+  }
+  #ldFill.done { box-shadow: 0 0 16px rgba(240,184,136,.8); }
+  .ldInfo {
+    display: flex; justify-content: space-between; align-items: baseline;
+    width: min(360px, 68vw); margin-top: 14px; font-size: 15px; letter-spacing: 1px; color: #9c9890;
+  }
+  #ldPct { font-variant-numeric: tabular-nums; color: #d9b08f; letter-spacing: 0; }
+  #ldOpen {
+    margin-top: 34px; min-width: 176px; height: 52px; padding: 0 34px 0 42px; border-radius: 26px;
+    border: 1px solid rgba(214,138,92,.75); background: rgba(214,138,92,.10); color: #f3e6d8;
+    font-family: inherit; font-size: 23px; letter-spacing: 8px; cursor: pointer;
+    opacity: 0; visibility: hidden; transform: translateY(8px);
+    transition: opacity .45s ease, transform .45s ease, background .18s, border-color .18s, color .18s, visibility 0s linear .45s;
+  }
+  #ldOpen.show {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity .45s ease, transform .45s ease, background .18s, border-color .18s, color .18s, visibility 0s;
+  }
+  #ldOpen:hover { background: rgba(214,138,92,.24); border-color: #e7a474; color: #fff7ef; }
+  #ldOpen:active { transform: translateY(1px); }
+  #ldOpen:focus-visible { outline: 2px solid #f0b888; outline-offset: 4px; }
+
   /* 标题 */
   #titleScreen { position: absolute; inset: 0; display: none;
     background: linear-gradient(100deg, rgba(4,6,10,.55) 0%, rgba(4,6,10,0) 55%); }
@@ -158,6 +201,8 @@
   #stage.portrait #treeGrid { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
   #stage.portrait .tnode { padding: 6px 8px; min-height: 46px; font-size: 12px; border-radius: 8px; }
   #stage.portrait .tnode .tid { font-size: 10px; }
+  #stage.portrait .ldTitle { font-size: 54px; }
+  #stage.portrait #ldTrack { margin-top: 42px; }
 </style>
 </head>
 <body>
@@ -201,8 +246,15 @@
     <div class="pHead"><div class="pTitle">剧情树</div><div class="pTip" id="treeTip"></div></div>
     <div id="treeGrid"></div>
   </div>
+  <div id="loadingScreen" aria-busy="true">
+    <div class="ldTitle">食　物</div>
+    <div class="ldLatin">F O O D</div>
+    <div id="ldTrack" role="progressbar" aria-label="游戏资源加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="ldFill"></div></div>
+    <div class="ldInfo"><span id="ldLabel" aria-live="polite">正在加载资源</span><span id="ldPct">0%</span></div>
+    <button id="ldOpen" type="button" disabled>打开</button>
+  </div>
 </div>
-<script src="story.js"></script>
-<script src="app.js"></script>
+<script src="story.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
