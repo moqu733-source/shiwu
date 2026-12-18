@@ -527,10 +527,18 @@
     for (let attempt = 0; attempt < 2; attempt++) {
       it.frac = 0; it.loaded = 0; it.total = 0;
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 30000) : null;
+      let idleTimer = null;
+      // 只掐“彻底没动静”的连接：慢速网络只要还有数据进来就一直等它下完
+      const kick = () => {
+        if (!ctl) return;
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 35000);
+      };
+      kick();
       try {
         const res = await fetch(it.url, ctl ? { signal: ctl.signal } : undefined);
         if (!res.ok) throw new Error('HTTP ' + res.status);
+        kick();
         const len = Number(res.headers.get('content-length')) || 0;
         it.total = len;
         if (res.body && res.body.getReader) {
@@ -538,6 +546,7 @@
           let got = 0;
           while (true) {
             const r = await reader.read();
+            kick();
             if (r.done) break;
             got += r.value ? r.value.byteLength : 0;
             it.loaded = got;
@@ -545,12 +554,13 @@
             paintLoad();
           }
         } else {
+          if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
           await res.arrayBuffer();
         }
-        if (timer) clearTimeout(timer);
+        if (idleTimer) clearTimeout(idleTimer);
         return true;
       } catch (err) {
-        if (timer) clearTimeout(timer);
+        if (idleTimer) clearTimeout(idleTimer);
         it.frac = 0; it.loaded = 0; paintLoad();
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 500));
@@ -644,7 +654,7 @@
       await runPool(loadList, async (it) => {
         await fetchOne(it);
         it.done = true; it.frac = 1; paintLoad();
-      }, 8);
+      }, 12);
       if (loadFailures.length === loadList.length && loadList.length) {
         // 某些本地网页容器里 fetch 会被整体拦掉，换成元素预载再试一次
         loadFailures = []; lastPct = -1;
