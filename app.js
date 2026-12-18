@@ -498,11 +498,14 @@
     ['assets/sfx_switch.mp3', 'audio'],
     ['assets/sfx_end.mp3', 'audio']
   ];
+  // 开门只等「标题画面 + 第一幕」；后面几幕保持原来的按需加载，玩到再拉
   function collectLoadList() {
     const map = new Map();
     const add = (url, kind) => { if (!map.has(url)) map.set(url, kind); };
+    const firstAct = nodes[S.start] ? nodes[S.start].act : null;
     order.forEach((id) => {
       const n = nodes[id]; if (!n) return;
+      if (n.act !== firstAct) return;
       if (n.bg) add('assets/' + n.bg + '.jpg', 'image');
       if (n.sprite) add('assets/' + n.sprite + '.png', 'image');
       if (n.bgm) add('assets/' + n.bgm + '.mp3', 'audio');

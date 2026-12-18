@@ -60,7 +60,7 @@
 ### 2. 网页版（电脑 / 手机）
 
 1. 解压 `release_web/食物_网页版.zip`（`index.html` 与 `assets/` 保持在同一层）；
-2. 用浏览器打开 `index.html`，等加载条走满 100%、点「打开」进入标题画面，离线可玩；
+2. 用浏览器打开 `index.html`，加载条走满 100%（预载标题画面与第一幕）后点「打开」进入标题画面，后续幕按需加载，离线可玩；
 3. 手机上建议横屏，竖屏时会提示把手机横过来；存档保存在浏览器 `localStorage`。
 
 也可以把 `web/` 整个目录丢到任意静态托管（GitHub Pages、Cloudflare Pages、`python -m http.server` 等）上用网址访问。
