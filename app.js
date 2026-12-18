@@ -482,8 +482,8 @@
   window.addEventListener('pointerdown', unlockAudio, { passive: true });
 
   // ---------------- 启动加载 ----------------
-  let ready = false, opened = false;
-  let loadList = [], loadFailures = [], lastPct = -1;
+  let ready = false, opened = false, retrying = false;
+  let loadList = [], lastPct = -1;
   // app.js 自己直接用的资源（不在剧情节点里）
   const LOAD_FIXED = [
     ['assets/BG22_space.jpg', 'image'],
@@ -510,12 +510,12 @@
       if (n.sfx) add('assets/' + n.sfx + '.mp3', 'audio');
     });
     LOAD_FIXED.forEach(([url, kind]) => add(url, kind));
-    return Array.from(map, ([url, kind]) => ({ url, kind, frac: 0, loaded: 0, total: 0, done: false }));
+    return Array.from(map, ([url, kind]) => ({ url, kind, frac: 0, loaded: 0, total: 0, ok: false }));
   }
   function paintLoad() {
     if (!loadList.length) return;
     let sum = 0;
-    for (const it of loadList) sum += it.done ? 1 : it.frac;
+    for (const it of loadList) sum += it.ok ? 1 : it.frac;
     const pct = Math.min(100, Math.floor(sum / loadList.length * 100));
     if (pct === lastPct) return;
     lastPct = pct;
@@ -524,15 +524,16 @@
     ldTrack.setAttribute('aria-valuenow', String(pct));
   }
   async function fetchOne(it) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      it.frac = 0; it.loaded = 0; it.total = 0;
+    const FETCH_TRIES = 3, IDLE_MS = 60000;
+    for (let attempt = 0; attempt < FETCH_TRIES; attempt++) {
+      it.frac = 0; it.loaded = 0; it.total = 0; paintLoad();
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let idleTimer = null;
       // 只掐“彻底没动静”的连接：慢速网络只要还有数据进来就一直等它下完
       const kick = () => {
         if (!ctl) return;
         if (idleTimer) clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 35000);
+        idleTimer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, IDLE_MS);
       };
       kick();
       try {
@@ -562,29 +563,22 @@
       } catch (err) {
         if (idleTimer) clearTimeout(idleTimer);
         it.frac = 0; it.loaded = 0; paintLoad();
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 500));
-        } else {
-          loadFailures.push(it.url);
-          try { console.warn('[加载失败]', it.url, (err && err.message) || err); } catch (e) {}
-        }
+        if (attempt < FETCH_TRIES - 1) await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
       }
     }
     return false;
   }
-  // 离线 file:// 打开时 fetch 不可用，退回用图片/音频元素预载
-  function elementOne(it) {
+  // 离线 file:// 或 fetch 屡次卡住时，退回用图片/音频元素预载
+  function elementOne(it, timeoutMs) {
     return new Promise((resolve) => {
       let settled = false;
       let timer = null;
       const finish = (ok) => {
         if (settled) return; settled = true;
         if (timer) clearTimeout(timer);
-        if (!ok) loadFailures.push(it.url);
-        it.done = true; it.frac = 1; paintLoad();
         resolve(ok);
       };
-      timer = setTimeout(() => finish(true), 6000);
+      timer = setTimeout(() => finish(false), timeoutMs || 45000);
       if (it.kind === 'image') {
         const img = new Image();
         img.onload = () => finish(true);
@@ -594,7 +588,7 @@
         let a;
         try { a = new Audio(); } catch (e) { finish(false); return; }
         a.preload = 'auto';
-        a.onloadeddata = () => { it.frac = 0.6; paintLoad(); };
+        a.onloadeddata = () => { if (!it.ok) { it.frac = Math.max(it.frac, 0.5); paintLoad(); } };
         a.oncanplaythrough = () => finish(true);
         a.onerror = () => finish(false);
         a.src = it.url;
@@ -611,9 +605,25 @@
     for (let k = 0; k < Math.min(size, items.length); k++) runners.push(next());
     await Promise.all(runners);
   }
+  async function loadByFetch(it) {
+    it.ok = false; it.frac = 0; it.loaded = 0; paintLoad();
+    const ok = await fetchOne(it);
+    it.ok = ok;
+    it.frac = ok ? 1 : 0;
+    paintLoad();
+    return ok;
+  }
+  async function loadByElement(it) {
+    it.ok = false; it.frac = 0; paintLoad();
+    const ok = await elementOne(it, 45000);
+    it.ok = ok;
+    it.frac = ok ? 1 : 0;
+    if (ok) it.loaded = it.total || it.loaded || 1;
+    paintLoad();
+    return ok;
+  }
   function finishLoading() {
-    ready = true;
-    if (loadFailures.length) { try { console.warn('有 ' + loadFailures.length + ' 个资源没有预载成功，游玩时会再按需加载'); } catch (e) {} }
+    ready = true; retrying = false;
     lastPct = 100;
     ldFill.style.width = '100%';
     ldFill.classList.add('done');
@@ -621,8 +631,32 @@
     ldTrack.setAttribute('aria-valuenow', '100');
     loadingScreen.setAttribute('aria-busy', 'false');
     ldLabel.textContent = '加载完成';
+    ldOpen.textContent = '打开';
     ldOpen.disabled = false;
     ldOpen.classList.add('show');
+  }
+  function finishWithErrors(pending) {
+    ready = false; retrying = false;
+    loadingScreen.setAttribute('aria-busy', 'false');
+    ldLabel.textContent = '还有 ' + pending.length + ' 项没加载成功';
+    ldOpen.textContent = '重试';
+    ldOpen.disabled = false;
+    ldOpen.classList.add('show');
+    try { console.warn('[加载未完成]', pending.map((it) => it.url).join(', ')); } catch (e) {}
+  }
+  async function retryLoading() {
+    if (ready || retrying) return;
+    retrying = true;
+    ldOpen.disabled = true;
+    ldOpen.classList.remove('show');
+    ldLabel.textContent = '正在重新连接';
+    let pending = loadList.filter((it) => !it.ok);
+    lastPct = -1; paintLoad();
+    await runPool(pending, loadByFetch, Math.min(8, pending.length));
+    pending = loadList.filter((it) => !it.ok);
+    if (pending.length) await runPool(pending, loadByElement, Math.min(4, pending.length));
+    pending = loadList.filter((it) => !it.ok);
+    if (pending.length) finishWithErrors(pending); else finishLoading();
   }
   function openGameFromLoader() {
     if (!ready || opened) return;
@@ -644,28 +678,46 @@
       }
     }, 600);
   }
-  ldOpen.addEventListener('click', (e) => { e.stopPropagation(); openGameFromLoader(); });
+  ldOpen.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (ready) openGameFromLoader();
+    else if (!retrying) retryLoading();
+  });
   async function startLoading() {
     loadList = collectLoadList();
-    lastPct = -1;
+    lastPct = -1; loadList.forEach((it) => { it.ok = false; });
     paintLoad();
     const useFetch = location.protocol !== 'file:' && typeof fetch === 'function';
     if (useFetch) {
-      await runPool(loadList, async (it) => {
-        await fetchOne(it);
-        it.done = true; it.frac = 1; paintLoad();
-      }, 12);
-      if (loadFailures.length === loadList.length && loadList.length) {
-        // 某些本地网页容器里 fetch 会被整体拦掉，换成元素预载再试一次
-        loadFailures = []; lastPct = -1;
-        loadList.forEach((it) => { it.done = false; it.frac = 0; it.loaded = 0; });
-        paintLoad();
-        await runPool(loadList, elementOne, 6);
+      await runPool(loadList, loadByFetch, 12);
+      let pending = loadList.filter((it) => !it.ok);
+      // 慢网/丢包时卡住的连接单独重排，已经下完的不重下
+      for (let round = 1; round <= 2 && pending.length; round++) {
+        ldLabel.textContent = '正在重新连接';
+        await new Promise((r) => setTimeout(r, 1000 * round));
+        await runPool(pending, loadByFetch, Math.min(8, pending.length));
+        pending = loadList.filter((it) => !it.ok);
+      }
+      if (pending.length) {
+        ldLabel.textContent = '正在换个方式加载';
+        await runPool(pending, loadByElement, Math.min(4, pending.length));
+      }
+      pending = loadList.filter((it) => !it.ok);
+      if (pending.length) {
+        ldLabel.textContent = '正在再试一次';
+        await runPool(pending, loadByElement, Math.min(4, pending.length));
       }
     } else {
-      await runPool(loadList, elementOne, 6);
+      await runPool(loadList, loadByElement, 6);
+      let pending = loadList.filter((it) => !it.ok);
+      if (pending.length) {
+        ldLabel.textContent = '正在再试一次';
+        await new Promise((r) => setTimeout(r, 500));
+        await runPool(pending, loadByElement, Math.min(4, pending.length));
+      }
     }
-    finishLoading();
+    const pending = loadList.filter((it) => !it.ok);
+    if (pending.length) finishWithErrors(pending); else finishLoading();
   }
 
   // ---------------- 启动 ----------------
