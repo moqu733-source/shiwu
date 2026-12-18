@@ -10,6 +10,21 @@
   const SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const BGM_VOL = 0.30, AMB_VOL = 0.34;
 
+  // ---------------- 资源线路 ----------------
+  // GitHub Pages 在国内可能很慢；在线时自动测速挑一条快的线路，全部失败就回原站。
+  // CDN 固定到已上线的资源快照（仓库 moqu733-source/shiwu 的这次提交），换素材后要同步改 CDN_REV。
+  const ORIGIN_BASE = 'assets/';
+  const CDN_REV = 'cc0310ccd4ac';
+  const ASSET_SOURCES = [
+    { id: 'origin', base: ORIGIN_BASE },
+    { id: 'jsdmirror', base: 'https://cdn.jsdmirror.com/gh/moqu733-source/shiwu@' + CDN_REV + '/assets/' },
+    { id: 'jsdelivr', base: 'https://cdn.jsdelivr.net/gh/moqu733-source/shiwu@' + CDN_REV + '/assets/' },
+    { id: 'fastly-jsdelivr', base: 'https://fastly.jsdelivr.net/gh/moqu733-source/shiwu@' + CDN_REV + '/assets/' }
+  ];
+  let assetBase = ORIGIN_BASE;
+  const assetOverride = Object.create(null);
+  function assetUrl(file) { return assetOverride[file] || assetBase + file; }
+
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), bgA = $('bgA'), bgB = $('bgB'), sprite = $('sprite');
   const actLabel = $('actLabel'), hud = $('hud'), textbox = $('textbox'), speakerEl = $('speaker');
@@ -88,7 +103,7 @@
     if (bgmEl) fadeAudio(bgmEl, 0, 0.6, true);
     bgmEl = null;
     if (!name) return;
-    const a = new Audio('assets/' + name + '.mp3');
+    const a = new Audio(assetUrl(name + '.mp3'));
     a.loop = true; a.volume = 0; a.preload = 'auto';
     bgmEl = a;
     fadeAudio(a, muted ? 0 : BGM_VOL, 1.0, false);
@@ -100,7 +115,7 @@
     if (ambEl) fadeAudio(ambEl, 0, 0.5, true);
     ambEl = null;
     if (!name) return;
-    const a = new Audio('assets/' + name + '.mp3');
+    const a = new Audio(assetUrl(name + '.mp3'));
     a.loop = true; a.volume = 0; a.preload = 'auto';
     ambEl = a;
     fadeAudio(a, muted ? 0 : AMB_VOL, 0.8, false);
@@ -109,7 +124,7 @@
   function oneShot(name, vol) {
     if (muted || !name) return;
     try {
-      const a = new Audio('assets/' + name + '.mp3');
+      const a = new Audio(assetUrl(name + '.mp3'));
       a.volume = Math.max(0, Math.min(1, vol == null ? 0.5 : vol));
       const p = a.play(); if (p && p.catch) p.catch(() => {});
     } catch (e) {}
@@ -143,14 +158,14 @@
     };
     next.onload = show;
     next.onerror = show;
-    next.src = 'assets/' + name + '.jpg';
+    next.src = assetUrl(name + '.jpg');
     if (next.complete && next.naturalWidth > 0) show();
   }
   function setSprite(name) {
     if (!name) { sprite.style.display = 'none'; return; }
     sprite.onload = () => { sprite.style.display = 'block'; };
     sprite.onerror = () => { sprite.style.display = 'none'; };
-    sprite.src = 'assets/' + name + '.png';
+    sprite.src = assetUrl(name + '.png');
   }
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -483,40 +498,47 @@
 
   // ---------------- 启动加载 ----------------
   let ready = false, opened = false, retrying = false;
-  let loadList = [], lastPct = -1;
+  let loadList = [], lastPct = -1, painting = true, prefetchStarted = false;
+  const QUERY = new URLSearchParams(location.search);
+  const PRELOAD_ALL = (QUERY.get('preload') || '').toLowerCase() === 'all';
   // app.js 自己直接用的资源（不在剧情节点里）
   const LOAD_FIXED = [
-    ['assets/BG22_space.jpg', 'image'],
-    ['assets/bgm_title.mp3', 'audio'],
-    ['assets/amb_wind.mp3', 'audio'],
-    ['assets/sfx_click.mp3', 'audio'],
-    ['assets/sfx_hover.mp3', 'audio'],
-    ['assets/sfx_select.mp3', 'audio'],
-    ['assets/sfx_page.mp3', 'audio'],
-    ['assets/sfx_save.mp3', 'audio'],
-    ['assets/sfx_load.mp3', 'audio'],
-    ['assets/sfx_switch.mp3', 'audio'],
-    ['assets/sfx_end.mp3', 'audio']
+    ['BG22_space.jpg', 'image'],
+    ['bgm_title.mp3', 'audio'],
+    ['amb_wind.mp3', 'audio'],
+    ['sfx_click.mp3', 'audio'],
+    ['sfx_hover.mp3', 'audio'],
+    ['sfx_select.mp3', 'audio'],
+    ['sfx_page.mp3', 'audio'],
+    ['sfx_save.mp3', 'audio'],
+    ['sfx_load.mp3', 'audio'],
+    ['sfx_switch.mp3', 'audio'],
+    ['sfx_end.mp3', 'audio']
   ];
-  // 开门只等「标题画面 + 第一幕」；后面几幕保持原来的按需加载，玩到再拉
-  function collectLoadList() {
+  // 默认开门只等「标题画面 + 第一幕」；allActs=true 时收集全部（?preload=all 或后台预载）
+  function collectLoadList(allActs) {
     const map = new Map();
-    const add = (url, kind) => { if (!map.has(url)) map.set(url, kind); };
+    const add = (file, kind) => { if (!map.has(file)) map.set(file, kind); };
     const firstAct = nodes[S.start] ? nodes[S.start].act : null;
     order.forEach((id) => {
       const n = nodes[id]; if (!n) return;
-      if (n.act !== firstAct) return;
-      if (n.bg) add('assets/' + n.bg + '.jpg', 'image');
-      if (n.sprite) add('assets/' + n.sprite + '.png', 'image');
-      if (n.bgm) add('assets/' + n.bgm + '.mp3', 'audio');
-      if (n.amb) add('assets/' + n.amb + '.mp3', 'audio');
-      if (n.sfx) add('assets/' + n.sfx + '.mp3', 'audio');
+      if (!allActs && n.act !== firstAct) return;
+      if (n.bg) add(n.bg + '.jpg', 'image');
+      if (n.sprite) add(n.sprite + '.png', 'image');
+      if (n.bgm) add(n.bgm + '.mp3', 'audio');
+      if (n.amb) add(n.amb + '.mp3', 'audio');
+      if (n.sfx) add(n.sfx + '.mp3', 'audio');
     });
-    LOAD_FIXED.forEach(([url, kind]) => add(url, kind));
-    return Array.from(map, ([url, kind]) => ({ url, kind, frac: 0, loaded: 0, total: 0, ok: false }));
+    LOAD_FIXED.forEach(([file, kind]) => add(file, kind));
+    return Array.from(map, ([file, kind]) => {
+      const primary = assetUrl(file), local = ORIGIN_BASE + file;
+      return { file, kind, url: primary, primaryUrl: primary, localUrl: local,
+        urls: primary === local ? [local] : [primary, local],
+        frac: 0, loaded: 0, total: 0, ok: false };
+    });
   }
   function paintLoad() {
-    if (!loadList.length) return;
+    if (!painting || !loadList.length) return;
     let sum = 0;
     for (const it of loadList) sum += it.ok ? 1 : it.frac;
     const pct = Math.min(100, Math.floor(sum / loadList.length * 100));
@@ -610,11 +632,20 @@
   }
   async function loadByFetch(it) {
     it.ok = false; it.frac = 0; it.loaded = 0; paintLoad();
-    const ok = await fetchOne(it);
-    it.ok = ok;
-    it.frac = ok ? 1 : 0;
-    paintLoad();
-    return ok;
+    for (const url of it.urls) {
+      it.url = url;
+      it.frac = 0; it.loaded = 0; it.total = 0; paintLoad();
+      const ok = await fetchOne(it);
+      if (ok) {
+        it.ok = true; it.frac = 1;
+        // 这条线路失败、退回原站成功时，记下来，之后播放器要图要声音也走原站
+        if (url !== it.primaryUrl) assetOverride[it.file] = url;
+        paintLoad();
+        return true;
+      }
+    }
+    it.ok = false; it.frac = 0; paintLoad();
+    return false;
   }
   async function loadByElement(it) {
     it.ok = false; it.frac = 0; paintLoad();
@@ -622,8 +653,40 @@
     it.ok = ok;
     it.frac = ok ? 1 : 0;
     if (ok) it.loaded = it.total || it.loaded || 1;
+    if (ok && it.url !== it.primaryUrl) assetOverride[it.file] = it.url;
     paintLoad();
     return ok;
+  }
+  // 在线时把原站和几个 CDN 节点一起探一下，谁先真的把一张图下完就用谁
+  function chooseAssetSource() {
+    const origin = ASSET_SOURCES[0];
+    const want = (QUERY.get('cdn') || '').toLowerCase();
+    if (location.protocol === 'file:' || typeof fetch !== 'function' || want === 'off' || want === 'origin') return Promise.resolve(origin);
+    const forced = ASSET_SOURCES.find((s) => s.id === want);
+    if (forced) return Promise.resolve(forced);
+    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') return Promise.resolve(origin);
+    return new Promise((resolve) => {
+      let settled = false;
+      const ctls = [];
+      let timer = null;
+      const finish = (src) => {
+        if (settled) return; settled = true;
+        if (timer) clearTimeout(timer);
+        ctls.forEach((c) => { try { c.abort(); } catch (e) {} });
+        resolve(src);
+      };
+      timer = setTimeout(() => finish(origin), 8000);
+      ASSET_SOURCES.forEach((src) => {
+        try {
+          const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          if (ctl) ctls.push(ctl);
+          fetch(src.base + 'BG22_space.jpg', ctl ? { signal: ctl.signal } : undefined)
+            .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.arrayBuffer(); })
+            .then((buf) => { if (buf && buf.byteLength > 1000) finish(src); })
+            .catch(() => {});
+        } catch (e) {}
+      });
+    });
   }
   function finishLoading() {
     ready = true; retrying = false;
@@ -661,6 +724,36 @@
     pending = loadList.filter((it) => !it.ok);
     if (pending.length) finishWithErrors(pending); else finishLoading();
   }
+  // 默认模式点开之后：第一幕已就绪，剩下的在后台用同一条快线路补完，不挡游玩
+  async function prefetchRemaining() {
+    if (prefetchStarted) return;
+    prefetchStarted = true;
+    try {
+      const already = new Set(loadList.filter((it) => it.ok).map((it) => it.file));
+      const rest = collectLoadList(true).filter((it) => !already.has(it.file));
+      if (!rest.length) { loadingScreen.dataset.prefetch = '0/0'; return; }
+      painting = false;
+      await runPool(rest, loadByFetch, 8);
+      let pending = rest.filter((it) => !it.ok);
+      if (pending.length) {
+        await new Promise((r) => setTimeout(r, 800));
+        await runPool(pending, loadByFetch, Math.min(6, pending.length));
+      }
+      pending = rest.filter((it) => !it.ok);
+      if (pending.length) {
+        await new Promise((r) => setTimeout(r, 800));
+        await runPool(pending, loadByElement, Math.min(3, pending.length));
+      }
+      pending = rest.filter((it) => !it.ok);
+      // 后台还是没拿到的，先记成走原站：玩到时按需请求优先同源，不再去碰失败的 CDN
+      for (const it of pending) assetOverride[it.file] = it.localUrl;
+      const finished = rest.length - pending.length;
+      loadingScreen.dataset.prefetch = finished + '/' + rest.length;
+      try { console.info('[后台预载] ' + finished + '/' + rest.length + (pending.length ? '，' + pending.length + ' 项改走原站按需加载' : '')); } catch (e) {}
+    } catch (e) {
+      try { console.warn('[后台预载] 异常', e); } catch (e2) {}
+    }
+  }
   function openGameFromLoader() {
     if (!ready || opened) return;
     opened = true;
@@ -670,6 +763,7 @@
     titleScreen.style.display = 'block';
     loadingScreen.classList.add('hide');
     ldOpen.classList.remove('show');
+    if (!PRELOAD_ALL) prefetchRemaining();
     if (document.activeElement === ldOpen) ldOpen.blur();
     setTimeout(() => {
       loadingScreen.style.display = 'none';
@@ -687,7 +781,13 @@
     else if (!retrying) retryLoading();
   });
   async function startLoading() {
-    loadList = collectLoadList();
+    const loadWord = PRELOAD_ALL ? '正在加载全部资源' : '正在加载第一幕';
+    ldLabel.textContent = PRELOAD_ALL ? loadWord : '正在连接线路';
+    const chosen = await chooseAssetSource();
+    assetBase = chosen.base;
+    loadingScreen.dataset.source = chosen.id;
+    ldLabel.textContent = loadWord;
+    loadList = collectLoadList(PRELOAD_ALL);
     lastPct = -1; loadList.forEach((it) => { it.ok = false; });
     paintLoad();
     const useFetch = location.protocol !== 'file:' && typeof fetch === 'function';
