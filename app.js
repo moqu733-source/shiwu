@@ -23,6 +23,7 @@
   ];
   let assetBase = ORIGIN_BASE;
   const assetOverride = Object.create(null);
+  const probeCache = new Map();
   function assetUrl(file) { return assetOverride[file] || assetBase + file; }
 
   const $ = (id) => document.getElementById(id);
@@ -634,6 +635,14 @@
     it.ok = false; it.frac = 0; it.loaded = 0; paintLoad();
     for (const url of it.urls) {
       it.url = url;
+      const probed = probeCache.get(url);
+      if (probed) {
+        probeCache.delete(url);
+        it.ok = true; it.loaded = it.total = probed.byteLength; it.frac = 1;
+        if (url !== it.primaryUrl) assetOverride[it.file] = url;
+        paintLoad();
+        return true;
+      }
       it.frac = 0; it.loaded = 0; it.total = 0; paintLoad();
       const ok = await fetchOne(it);
       if (ok) {
@@ -680,10 +689,18 @@
         try {
           const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           if (ctl) ctls.push(ctl);
-          // 只拿一个 2 KB 的音效测线路，别把标题大图重复下载四遍
-          fetch(src.base + 'sfx_click.mp3', ctl ? { signal: ctl.signal } : undefined)
+          // 用第一幕本来就要加载的一张 70 KB 场景图测真实吞吐；小文件的延迟
+          // 会骗人（原站 2 KB 可能最快，但拉大图反而慢好几倍）。
+          // 胜出线路拿到的那份数据缓存在 probeCache，正式加载时直接复用，不重复下载。
+          const probeFile = 'BG01_slaughter.webp';
+          fetch(src.base + probeFile, ctl ? { signal: ctl.signal } : undefined)
             .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.arrayBuffer(); })
-            .then((buf) => { if (buf && buf.byteLength > 1000) finish(src); })
+            .then((buf) => {
+              if (buf && buf.byteLength > 1000) {
+                probeCache.set(src.base + probeFile, buf);
+                finish(src);
+              }
+            })
             .catch(() => {});
         } catch (e) {}
       });
