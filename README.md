@@ -5,6 +5,8 @@
 《食物》改编自莫趣的同名短篇小说，是一部风格参考 eden* 的短篇视觉小说（Galgame）。
 全篇共七幕、49 个剧情节点、约 5700 字正文；有 Windows 单文件版、免解压版和可离线运行的网页版。
 
+完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ![标题画面](docs/screenshots/title.jpg)
 
 ## 目录
@@ -48,7 +50,7 @@
 - **自动播放与调速**：按 A 自动，每句显示完后停顿 2.8 秒（1× 档）；`+` / `-` 六档调速（0.5× / 0.75× / 1× / 1.25× / 1.5× / 2×），速度同时作用于打字和停顿时长。
 - **回看与存读档**：可回看点过的文本；F5 存档、F9 读档。
 - **声音**：四首 CC0 钢琴曲（裁成 60 秒无缝循环）＋ 三轨环境声 ＋ 十余种界面与场景音效。
-- **三端可玩**：Windows 单文件 exe、Windows 免解压版、离线网页版（约 10 MB）。
+- **三端可玩**：Windows 单文件 exe、Windows 免解压版、离线网页版（约 6.6 MB）。
 
 ## 快速开始
 
@@ -60,7 +62,7 @@
 ### 2. 网页版（电脑 / 手机）
 
 1. 解压 `release_web/食物_网页版.zip`（`index.html` 与 `assets/` 保持在同一层）；
-2. 用浏览器打开 `index.html`，加载条走满 100%（预载标题画面与第一幕）后点「打开」进入标题画面，后续幕点开后后台补载、玩到时也会按需加载，离线可玩；联网版会自动从原站/CDN 里选快线路，网址加 `?preload=all` 可等全部素材下完再打开；
+2. 用浏览器打开 `index.html`，加载条先准备标题画面与第一幕图片，走满 100% 后点「打开」立即进入标题画面；音乐、音效和后续幕在后台流式/预取，不挡开门。离线可玩；联网版会用小文件测速并自动从原站/CDN 里选快线路，网址加 `?preload=all` 可等全部素材下完再打开；
 3. 手机上建议横屏，竖屏时会提示把手机横过来；存档保存在浏览器 `localStorage`。
 
 也可以把 `web/` 整个目录丢到任意静态托管（GitHub Pages、Cloudflare Pages、`python -m http.server` 等）上用网址访问。
@@ -114,7 +116,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --name 食物 \
 │  ├─ index.html            # 入口页面 + CSS
 │  ├─ app.js                # 播放器逻辑（原生 JS，无依赖）
 │  ├─ story.js              # 由 story.json 生成：window.STORY = {...}
-│  ├─ assets/               # 1280 宽 JPG、96kbps MP3、图标
+│  ├─ assets/               # 1280 宽 WebP、透明 WebP 立绘、96kbps MP3、精简图标
 │  └─ README.txt            # 网页版使用说明
 ├─ release_eden/            # Windows 成品：食物.exe、免解压版 zip、运行说明
 ├─ release_web/             # 网页版成品 zip
@@ -152,7 +154,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --name 食物 \
 | BGM | 4 首（各 60 秒无缝循环） |
 | 环境声 / 音效 | 3 轨环境声 + 13 个音效 |
 | 单文件版体积 | 约 117 MB |
-| 网页版体积 | 约 10.2 MB（整包 zip 10.15 MB） |
+| 网页版体积 | 约 6.6 MB（整包 zip 约 6.1 MB） |
 
 ## 制作名单与素材授权
 

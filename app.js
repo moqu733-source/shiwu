@@ -14,7 +14,7 @@
   // GitHub Pages 在国内可能很慢；在线时自动测速挑一条快的线路，全部失败就回原站。
   // CDN 固定到已上线的资源快照（仓库 moqu733-source/shiwu 的这次提交），换素材后要同步改 CDN_REV。
   const ORIGIN_BASE = 'assets/';
-  const CDN_REV = 'cc0310ccd4ac';
+  const CDN_REV = 'c1735724e8ba';
   const ASSET_SOURCES = [
     { id: 'origin', base: ORIGIN_BASE },
     { id: 'jsdmirror', base: 'https://cdn.jsdmirror.com/gh/moqu733-source/shiwu@' + CDN_REV + '/assets/' },
@@ -158,14 +158,14 @@
     };
     next.onload = show;
     next.onerror = show;
-    next.src = assetUrl(name + '.jpg');
+    next.src = assetUrl(name + '.webp');
     if (next.complete && next.naturalWidth > 0) show();
   }
   function setSprite(name) {
     if (!name) { sprite.style.display = 'none'; return; }
     sprite.onload = () => { sprite.style.display = 'block'; };
     sprite.onerror = () => { sprite.style.display = 'none'; };
-    sprite.src = assetUrl(name + '.png');
+    sprite.src = assetUrl(name + '.webp');
   }
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -503,7 +503,7 @@
   const PRELOAD_ALL = (QUERY.get('preload') || '').toLowerCase() === 'all';
   // app.js 自己直接用的资源（不在剧情节点里）
   const LOAD_FIXED = [
-    ['BG22_space.jpg', 'image'],
+    ['BG22_space.webp', 'image'],
     ['bgm_title.mp3', 'audio'],
     ['amb_wind.mp3', 'audio'],
     ['sfx_click.mp3', 'audio'],
@@ -523,8 +523,8 @@
     order.forEach((id) => {
       const n = nodes[id]; if (!n) return;
       if (!allActs && n.act !== firstAct) return;
-      if (n.bg) add(n.bg + '.jpg', 'image');
-      if (n.sprite) add(n.sprite + '.png', 'image');
+      if (n.bg) add(n.bg + '.webp', 'image');
+      if (n.sprite) add(n.sprite + '.webp', 'image');
       if (n.bgm) add(n.bgm + '.mp3', 'audio');
       if (n.amb) add(n.amb + '.mp3', 'audio');
       if (n.sfx) add(n.sfx + '.mp3', 'audio');
@@ -680,7 +680,8 @@
         try {
           const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           if (ctl) ctls.push(ctl);
-          fetch(src.base + 'BG22_space.jpg', ctl ? { signal: ctl.signal } : undefined)
+          // 只拿一个 2 KB 的音效测线路，别把标题大图重复下载四遍
+          fetch(src.base + 'sfx_click.mp3', ctl ? { signal: ctl.signal } : undefined)
             .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.arrayBuffer(); })
             .then((buf) => { if (buf && buf.byteLength > 1000) finish(src); })
             .catch(() => {});
@@ -730,7 +731,9 @@
     prefetchStarted = true;
     try {
       const already = new Set(loadList.filter((it) => it.ok).map((it) => it.file));
-      const rest = collectLoadList(true).filter((it) => !already.has(it.file));
+      // 标题音乐和环境声已经由 Audio 自己在播/缓冲，别再用 fetch 重复下一份
+      const activeAudio = new Set([bgmName && bgmName + '.mp3', ambName && ambName + '.mp3'].filter(Boolean));
+      const rest = collectLoadList(true).filter((it) => !already.has(it.file) && !activeAudio.has(it.file));
       if (!rest.length) { loadingScreen.dataset.prefetch = '0/0'; return; }
       painting = false;
       await runPool(rest, loadByFetch, 8);
@@ -763,7 +766,7 @@
     titleScreen.style.display = 'block';
     loadingScreen.classList.add('hide');
     ldOpen.classList.remove('show');
-    if (!PRELOAD_ALL) prefetchRemaining();
+    if (!PRELOAD_ALL) setTimeout(prefetchRemaining, 350);
     if (document.activeElement === ldOpen) ldOpen.blur();
     setTimeout(() => {
       loadingScreen.style.display = 'none';
@@ -781,13 +784,16 @@
     else if (!retrying) retryLoading();
   });
   async function startLoading() {
-    const loadWord = PRELOAD_ALL ? '正在加载全部资源' : '正在加载第一幕';
+    const loadWord = PRELOAD_ALL ? '正在加载全部资源' : '正在准备画面';
     ldLabel.textContent = PRELOAD_ALL ? loadWord : '正在连接线路';
     const chosen = await chooseAssetSource();
     assetBase = chosen.base;
     loadingScreen.dataset.source = chosen.id;
     ldLabel.textContent = loadWord;
+    // 默认只让「标题画面 + 第一幕图片」挡住进度条；音乐、环境声、音效和后续幕
+    // 等开门后走后台流式/预取。浏览器本来也要等用户点击才允许播放音频。
     loadList = collectLoadList(PRELOAD_ALL);
+    if (!PRELOAD_ALL) loadList = loadList.filter((it) => it.kind === 'image');
     lastPct = -1; loadList.forEach((it) => { it.ok = false; });
     paintLoad();
     const useFetch = location.protocol !== 'file:' && typeof fetch === 'function';
