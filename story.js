@@ -672,7 +672,6 @@ window.STORY = {
    ],
    "amb": "amb_room",
    "bgm": "bgm_void",
-   "sprite": "sprite_ch01_her_back",
    "next": "c4",
    "choices": [
     {
